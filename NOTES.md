@@ -1,0 +1,272 @@
+# Project Notes
+
+## What I'm Building
+Containerising IT-Tools and deploying it to AWS ECS Fargate with a full
+production setup. Infrastructure managed with Terraform, automated deployments
+through GitHub Actions, served over HTTPS on a custom domain via Cloudflare.
+This mirrors how I would set up a real workload in a professional environment.
+
+---
+
+## Stages
+
+### Stage 0 - Toolchain Setup 
+Got everything in place before writing a single line of infrastructure.
+
+- Fresh AWS account on the Free Plan, IAM user set up immediately,
+  root account locked down with MFA and not used again after initial setup
+- IAM user added to an AdministratorAccess group rather than attaching
+  the policy directly to the user, which is the correct pattern for scalability
+- Budget alert at $5 so nothing surprises me on the billing side
+- All CLI work done inside Ubuntu on WSL2 rather than PowerShell,
+  which keeps the environment consistent with how CI/CD runners behave
+- AWS CLI v2 installed and authenticated, confirmed with aws sts get-caller-identity
+  returning the IAM user ARN and not root
+- Git configured with the correct email so commits link to my GitHub profile
+- Repo created public on GitHub and cloned into Ubuntu
+- Docker Desktop WSL2 integration enabled so Docker commands run inside Ubuntu
+
+---
+
+### Stage 1 - Run IT-Tools Locally 
+Before deploying anything to AWS I want to confirm the app runs correctly
+in a container on my own machine. Deploying something I have not run locally
+first is a bad habit I am not starting with.
+
+To do:
+- Confirm docker ps works cleanly inside Ubuntu with no daemon errors
+- Pull and run the pre-built image from Docker Hub to confirm the app works
+- Understand every line of the two-stage Dockerfile before building anything myself
+- Build my own image from the Dockerfile rather than relying on the upstream image
+- Run my own image locally and confirm it behaves identically
+- Be clear on what -p 8080:80 is doing, what nginx is responsible for,
+  and what the build process produces in the dist folder
+
+Key:
+Multi-stage builds, nginx serving static files, port mapping between host and
+container, build-time vs runtime variables, and image layer caching.
+
+---
+
+### Stage 2 - Push Image to ECR Manually
+Before any automation I want to do the ECR push by hand so I understand
+exactly what the CI/CD pipeline is doing when it runs later.
+
+To do:
+- Create an ECR repository via the AWS CLI
+- Authenticate Docker to ECR using aws ecr get-login-password
+- Tag the local image with the ECR repository URI
+- Push the image and verify it appears in the console
+- Use commit SHA tags rather than latest from the start,
+  which is the correct practice for traceability in production
+
+Key:
+Private container registries, ECR authentication, image tagging conventions,
+and why mutable tags like latest are a problem in production deployments.
+
+---
+
+### Stage 3 - Terraform Foundations
+I want to understand Terraform properly before writing anything real.
+That means starting small, breaking things intentionally, and understanding
+state before I have dozens of resources depending on it.
+
+To do:
+- Install Terraform in Ubuntu
+- Understand state, providers, resources, and modules as separate concepts
+- Write a minimal main.tf with just a provider block and run terraform init
+- Write a single S3 bucket resource, plan it, apply it, verify it, destroy it
+- Set up remote state in S3 with DynamoDB locking before writing any
+  real infrastructure, so state is never local and never at risk
+- Understand why .tfstate must never be committed to git
+
+Key:
+The plan/apply/destroy cycle, remote state, state locking, providers,
+and the module pattern I will use throughout the rest of the project.
+
+---
+
+### Stage 4 - Networking (VPC)
+Every resource in this project lives inside a VPC. Getting the network
+right before deploying compute is non-negotiable.
+
+To do:
+- Write Terraform for a VPC with 2 public and 2 private subnets
+  spread across eu-west-2a and eu-west-2b
+- Add an Internet Gateway for public subnet outbound access
+- Add a NAT Gateway so ECS tasks in private subnets can make
+  outbound requests without being publicly reachable
+- Wire everything together with route tables
+- Organise into a modules/vpc/ structure from the start
+- Apply, verify in console, then destroy immediately
+  NAT Gateway bills from the moment it exists regardless of traffic
+
+Key:
+VPC design, public vs private subnet architecture, routing, Internet Gateway
+vs NAT Gateway, Availability Zone redundancy, and Terraform module structure.
+
+---
+
+### Stage 5 - Security Groups and IAM
+Two separate but related concerns: what traffic can reach what,
+and what AWS services are permitted to do what.
+
+To do:
+- Write a security group for the ALB accepting inbound 80 and 443
+  from the open internet
+- Write a security group for ECS tasks accepting traffic only from
+  the ALB security group, never directly from the internet
+- Write an ECS task execution role scoped to only what ECS actually needs:
+  pulling from ECR and writing logs to CloudWatch
+- Understand the difference between IAM roles and IAM users and why
+  services use roles rather than users
+
+Key:
+Stateful firewall rules, the ALB-only access pattern, IAM roles vs users,
+least privilege scoping, and the task execution role specifically.
+
+---
+
+### Stage 6 - ECS Fargate
+This is where the container actually runs on AWS. Fargate means no EC2
+instances to manage, patch, or think about. AWS handles the underlying
+compute and I just define what the container needs.
+
+To do:
+- Write Terraform for an ECS Cluster, Task Definition, and Service
+- Task Definition specifies the image URI from ECR, CPU and memory
+  allocation, port mappings, environment variables, and log configuration
+- Deploy tasks into private subnets with no public IP addresses assigned
+- Verify tasks are running and healthy in the console
+- Read logs from CloudWatch to confirm nginx is serving correctly
+
+Key:
+ECS hierarchy (Cluster, Service, Task Definition, Container), Fargate vs EC2
+launch type, CPU and memory units in ECS, private subnet task deployment,
+and diagnosing failures through CloudWatch logs.
+
+---
+
+### Stage 7 - Application Load Balancer
+The ALB is the only thing publicly reachable in this architecture.
+Everything else sits behind it in private subnets.
+
+To do:
+- Write Terraform for an internet-facing ALB in the public subnets
+- Set up a target group pointing at the ECS service with a health check
+- Add a listener on port 80 forwarding traffic to the target group
+- Verify targets are healthy in the console
+- Hit the ALB DNS name in a browser and confirm IT-Tools loads
+
+Key:
+ALB architecture, listeners, target groups, health checks, and the reasoning
+behind why public-facing load balancers and private compute is the correct
+separation of concerns.
+
+---
+
+### Stage 8 - HTTPS and Custom Domain
+No production service runs on plain HTTP. This stage adds a real domain
+and a valid certificate.
+
+To do:
+- Register a domain through Cloudflare Registrar
+- Write Terraform for an ACM certificate and DNS validation records
+- Add an HTTPS listener on port 443 using the issued certificate
+- Add an HTTP to HTTPS redirect on port 80
+- Add a Cloudflare CNAME pointing the domain at the ALB DNS name
+- Confirm the certificate shows as Issued and the domain loads over HTTPS
+
+Key:
+ACM certificate provisioning, DNS validation, HTTPS listeners,
+HTTP redirect patterns, and Cloudflare as the DNS layer.
+
+---
+
+### Stage 9 - CloudWatch Logs
+Observability is not optional in a production setup. This stage makes sure
+there is somewhere to look when something goes wrong.
+
+To do:
+- Write Terraform for a CloudWatch log group
+- Confirm the task definition ships container logs to it
+- Pull logs from a running task and read them
+- Know what a healthy nginx startup looks like vs a container that
+  is crashing and restarting
+
+Key:
+CloudWatch log groups and streams, reading container output,
+and diagnosing ECS task health check failures through logs.
+
+---
+
+### Stage 10 - GitHub Actions CI/CD
+The goal here is to reduce every deployment to a single git push.
+Build, push, and deploy all happen automatically with no manual steps.
+
+To do:
+- Write three workflow files in .github/workflows/
+- docker-build-push.yml triggers on push to main, builds the image,
+  tags it with the git commit SHA, and pushes it to ECR
+- terraform-deploy.yml runs fmt check, validate, plan, and apply
+  on infrastructure changes
+- post-deploy-check.yml runs after a successful deploy and hits the
+  app endpoint to confirm it returns a healthy response
+- Configure OIDC authentication so GitHub Actions assumes an IAM role
+  with short-lived tokens rather than storing long-lived access keys
+- Push a commit and watch the full pipeline run end to end
+
+Key:
+CI/CD pipeline design, GitHub Actions workflow syntax, OIDC vs static
+credential patterns, commit SHA tagging, and pipeline job dependencies.
+
+---
+
+### Stage 11 - Documentation and Teardown
+The project is not done until it is documented properly. This is also
+where I make sure I am not paying for idle infrastructure.
+
+To do:
+- Take screenshots of every AWS resource before destroying anything
+- Record a short demo of the live app
+- Draw an architecture diagram in Excalidraw or draw.io
+- Write a README that covers architecture, tech stack, request flow,
+  infrastructure breakdown, engineering decisions with reasoning,
+  real problems hit and how they were fixed, and future improvements
+- Make sure terraform destroy runs cleanly and leaves nothing behind
+
+---
+
+## Cost Notes
+
+NAT Gateway is the main cost driver. It bills from the moment it is created
+at roughly 0.045 USD per hour, which is around 33 USD per month if left running.
+The ALB is similar at roughly 0.018 USD per hour.
+
+Rule for this project: terraform destroy at the end of every session,
+terraform apply at the start of the next one.
+
+Everything else at this scale is either free tier or negligible.
+
+---
+
+## Errors and Fixes
+
+Logging problemS here as I go. This becomes the Challenges section
+of the README at the end.
+
+Format:
+Problem:
+Cause:
+Fix:
+
+---
+
+## Git Commit Discipline [Remember m8]
+
+Need to commit after every meaningful change, not at the end of a session with why, not just what.
+Good: "fix ECS health check - security group had wrong port"
+Bad: "fix bug"
+
+Never commit .tfstate, .env, or anything containing credentials.
+Always run terraform plan and read it fully before typing yes to apply.
