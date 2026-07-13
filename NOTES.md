@@ -47,7 +47,7 @@ Multi-stage builds, nginx serving static files, port mapping between host and
 container, build-time vs runtime variables, and image layer caching.
 
 ---
-
+    
 ### Stage 2 - Push Image to ECR Manually
 Before any automation I want to do the ECR push by hand so I understand
 exactly what the CI/CD pipeline is doing when it runs later.
