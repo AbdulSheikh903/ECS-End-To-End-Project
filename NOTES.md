@@ -29,40 +29,60 @@ Got everything in place before writing a single line of infrastructure.
 ---
 
 ### Stage 1 - Run IT-Tools Locally 
-Before deploying anything to AWS I want to confirm the app runs correctly
-in a container on my own machine. Deploying something I have not run locally
-first is a bad habit I am not starting with.
+Confirmed the app ran correctly in a container locally before touching AWS.
+Deploying something untested locally is a bad habit worth avoiding from the start.
 
-To do:
-- Confirm docker ps works cleanly inside Ubuntu with no daemon errors
-- Pull and run the pre-built image from Docker Hub to confirm the app works
-- Understand every line of the two-stage Dockerfile before building anything myself
-- Build my own image from the Dockerfile rather than relying on the upstream image
-- Run my own image locally and confirm it behaves identically
-- Be clear on what -p 8080:80 is doing, what nginx is responsible for,
-  and what the build process produces in the dist folder
+What was done:
+- Confirmed docker ps worked cleanly inside Ubuntu with no daemon errors
+- Pulled and ran the pre-built image from Docker Hub to confirm the app loaded
+- Reviewed the two-stage Dockerfile in detail, cross referencing it against
+  the build scripts in package.json to understand what each stage was doing
+  and why the stages were separated the way they were
+- Restructured the repo so the Dockerfile and nginx.conf sat at the root
+  with the app source inside app/, then updated the COPY paths in the
+  Dockerfile to reflect the new directory layout
+- Built a personal image from the updated Dockerfile rather than relying
+  on the upstream pre-built one
+- Ran the personal image locally and confirmed it behaved identically
+  to the pre-built version
 
-Key:
+Issues hit:
+- Docker Desktop WSL2 connection failed on first attempt with a pipe error.
+  Fixed by restarting Docker Desktop and confirming the Ubuntu WSL integration
+  toggle was enabled in Docker Desktop settings.
+
+Key concepts covered:
 Multi-stage builds, nginx serving static files, port mapping between host and
 container, build-time vs runtime variables, and image layer caching.
 
 ---
     
 ### Stage 2 - Push Image to ECR Manually
-Before any automation I want to do the ECR push by hand so I understand
-exactly what the CI/CD pipeline is doing when it runs later.
+Pushed the locally built image to ECR by hand before any automation.
+Doing this manually first meant the CI/CD pipeline that automates it later
+would actually make sense rather than just being commands to copy.
 
-To do:
-- Create an ECR repository via the AWS CLI
-- Authenticate Docker to ECR using aws ecr get-login-password
-- Tag the local image with the ECR repository URI
-- Push the image and verify it appears in the console
-- Use commit SHA tags rather than latest from the start,
-  which is the correct practice for traceability in production
+What was done:
+- Created a private ECR repository named it-tools in eu-west-2, set image
+  tag mutability to immutable so pushed tags cannot be overwritten
+- Authenticated Docker to ECR using aws ecr get-login-password piped into
+  docker login, using AWS as the username and the registry URI as the server
+- Tagged the local image with the full ECR repository URI so Docker knew
+  where to send it on push
+- Pushed the image and confirmed it appeared in the ECR console showing
+  an image index, the architecture specific image at 30MB, and attestation
+  metadata at 0MB
 
-Key:
-Private container registries, ECR authentication, image tagging conventions,
-and why mutable tags like latest are a problem in production deployments.
+Issues hit:
+- Initial docker login command failed with a non-TTY device error because
+  the pipe between the AWS CLI and Docker could not open an interactive prompt.
+  Fixed by adding --password-stdin to the docker login command so it reads
+  the token from the pipe rather than trying to open a prompt.
+
+Key concepts covered:
+Private container registries, ECR authentication flow, image tagging with
+a registry URI, image index vs architecture specific images, and why ECR
+in the same region as ECS is preferable to pulling from Docker Hub.
 
 ---
 
