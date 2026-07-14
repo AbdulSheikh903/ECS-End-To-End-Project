@@ -91,14 +91,21 @@ I want to understand Terraform properly before writing anything real.
 That means starting small, breaking things intentionally, and understanding
 state before I have dozens of resources depending on it.
 
-To do:
-- Install Terraform in Ubuntu
-- Understand state, providers, resources, and modules as separate concepts
-- Write a minimal main.tf with just a provider block and run terraform init
-- Write a single S3 bucket resource, plan it, apply it, verify it, destroy it
-- Set up remote state in S3 with DynamoDB locking before writing any
+What was done:
+- Installed Terraform in Ubuntu
+- Understood state, providers, resources, and modules as separate concepts
+- Wrote a minimal main.tf with just a provider block and run terraform init
+- Wrote a single S3 bucket resource, plan it, apply it, verify it, destroy it
+- Set up remote state in S3 with DynamoDB locking before any
   real infrastructure, so state is never local and never at risk
-- Understand why .tfstate must never be committed to git
+- Understood why .tfstate must never be committed to git
+- Used terraform plan -out=tfplan to save a plan to a file rather than
+  applying straight from a fresh plan. This closes the gap between
+  reviewing a plan and applying it, since applying the saved file
+  uses exactly what was reviewed rather than letting Terraform
+  recalculate at apply time, which matters once multiple people or
+  a CI/CD pipeline could be changing infrastructure at the same time.
+
 
 Key:
 The plan/apply/destroy cycle, remote state, state locking, providers,
