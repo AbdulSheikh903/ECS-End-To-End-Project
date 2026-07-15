@@ -1,13 +1,19 @@
+# ================================================================================
+# Backend
+# ================================================================================
 terraform {
-    backend "s3" {
-            bucket = "it-tools-bootstrap-bucket-abdulrahman-sheikh"
-            key = "it-tools/terraform.tfstate"
-            region = "eu-west-2"
-            use_lockfile = true
+  backend "s3" {
+    bucket       = "it-tools-bootstrap-bucket-abdulrahman-sheikh"
+    key          = "it-tools/terraform.tfstate"
+    region       = "eu-west-2"
+    use_lockfile = true
 
-    }
+  }
 }
 
+# ================================================================================
+# Provider
+# ================================================================================
 provider "aws" {
-region = "eu-west-2"
+  region = "eu-west-2"
 }
