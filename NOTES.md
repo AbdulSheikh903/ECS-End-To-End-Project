@@ -87,18 +87,16 @@ in the same region as ECS is preferable to pulling from Docker Hub.
 ---
 
 ### Stage 3 - Terraform Foundations
-I want to understand Terraform properly before writing anything real.
-That means starting small, breaking things intentionally, and understanding
-state before I have dozens of resources depending on it.
+Starting small, breaking things intentionally, and reviewing
+states before I have dozens of resources depending on it.
 
 What was done:
 - Installed Terraform in Ubuntu
-- Understood state, providers, resources, and modules as separate concepts
+- Reviewed state, providers, resources, and modules as separate concepts
 - Wrote a minimal main.tf with just a provider block and run terraform init
 - Wrote a single S3 bucket resource, plan it, apply it, verify it, destroy it
 - Set up remote state in S3 with DynamoDB locking before any
   real infrastructure, so state is never local and never at risk
-- Understood why .tfstate must never be committed to git
 - Used terraform plan -out=tfplan to save a plan to a file rather than
   applying straight from a fresh plan. This closes the gap between
   reviewing a plan and applying it, since applying the saved file
@@ -117,20 +115,21 @@ and the module pattern I will use throughout the rest of the project.
 Every resource in this project lives inside a VPC. Getting the network
 right before deploying compute is non-negotiable.
 
-To do:
-- Write Terraform for a VPC with 2 public and 2 private subnets
+What was done:
+- Wrote Terraform for a VPC with 2 public and 2 private subnets
   spread across eu-west-2a and eu-west-2b
-- Add an Internet Gateway for public subnet outbound access
-- Add a NAT Gateway so ECS tasks in private subnets can make
+- Added an Internet Gateway for public subnet outbound access
+- Added a NAT Gateway so ECS tasks in private subnets can make
   outbound requests without being publicly reachable
-- Wire everything together with route tables
-- Organise into a modules/vpc/ structure from the start
-- Apply, verify in console, then destroy immediately
+- Wired everything together with route tables
+- Fixed duplicate resource error within vpc.tf file
+- Organised into a vpc.tf and main.tf structure from the start
+- Applied after predicted terraform plan, verified in console, then destroyed immediately
   NAT Gateway bills from the moment it exists regardless of traffic
 
 Key:
 VPC design, public vs private subnet architecture, routing, Internet Gateway
-vs NAT Gateway, Availability Zone redundancy, and Terraform module structure.
+vs NAT Gateway, Availability Zone redundancy, and decided between Terraform module and file-split structure.
 
 ---
 
