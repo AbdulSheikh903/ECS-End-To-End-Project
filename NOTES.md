@@ -155,6 +155,48 @@ least privilege scoping, and execution role vs task role specifically.
 
 ---
 
+### Retrofit Pass - Tags, Provider Pinning, CIDR Right-Sizing, Variables (COMPLETE)
+Before moving into Stage 6, went back over Stages 3-5 and applied a set of
+industry-standard improvements identified through research, rather than carrying
+gaps forward into the larger ECS/ALB stages.
+
+What was done:
+- Added a consistent tags block (Name, Project, Environment, ManagedBy)
+  to every resource that supports tags across vpc.tf, security.tf, and
+  iam.tf. Untagged resource types (route table associations, IAM policy
+  attachments) were deliberately left alone since AWS does not support
+  tags on them.
+- Added description fields to every security group ingress/egress rule
+  for console readability.
+- Added a required_providers block pinning the AWS provider to ~> 6.0,
+  visible directly in code rather than only recorded in the lock file.
+- Added S3 bucket versioning to the bootstrap state bucket, allowing
+  recovery from state corruption.
+- Right-sized the VPC from a /16 (65,536 IPs) down to a /22 (1,024 IPs),
+  with subnets changed from /24 to /25 to fit four subnets inside the
+  smaller range with room for future growth.
+- Extracted region and both availability zones into variables.tf,
+  alongside the existing project_name and project_environment variables.
+  Backend block region was left hardcoded, since Terraform
+  does not support variables inside backend configuration blocks.
+
+Issues hit:
+- Attempted to rename the bootstrap S3 bucket's Terraform resource name
+  for naming consistency. Since Terraform tracks resources by their local
+  name rather than their real AWS name, this was interpreted as deleting
+  the old bucket and creating a new one, which failed and could have
+  destroyed the project's actual remote state bucket. Resolved using a
+  moved block to tell Terraform the resource was renamed rather than
+  replaced, with zero destructive changes in the resulting plan. Removed
+  the moved block afterward once state settled.
+
+Key concepts covered:
+Resource tagging strategy, provider version pinning, S3 bucket versioning
+for state recovery, non-octet-aligned CIDR subnetting, the moved block for
+safely renaming resources without destroying them, and which Terraform
+blocks can and cannot reference variables.
+
+
 ### Stage 6 - ECS Fargate
 This is where the container actually runs on AWS. Fargate means no EC2
 instances to manage, patch, or think about. AWS handles the underlying

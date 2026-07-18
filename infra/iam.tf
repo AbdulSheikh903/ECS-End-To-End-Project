@@ -18,6 +18,12 @@ resource "aws_iam_role" "it-tools-execution-role" {
     ]
 
   })
+  tags = {
+    Name        = "it-tools-execution-role"
+    Project     = var.project_name
+    Environment = var.project_environment
+    ManagedBy   = "terraform"
+  }
 }
 
 resource "aws_iam_role_policy_attachment" "it-tools-execution-policy" {
