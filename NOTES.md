@@ -105,7 +105,7 @@ What was done:
   a CI/CD pipeline could be changing infrastructure at the same time.
 
 
-Key:
+Key concepts covered:
 The plan/apply/destroy cycle, remote state, state locking, providers,
 and the module pattern I will use throughout the rest of the project.
 
@@ -127,7 +127,7 @@ What was done:
 - Applied after predicted terraform plan, verified in console, then destroyed immediately
   NAT Gateway bills from the moment it exists regardless of traffic
 
-Key:
+Key concepts covered:
 VPC design, public vs private subnet architecture, routing, Internet Gateway
 vs NAT Gateway, Availability Zone redundancy, and decided between Terraform module and file-split structure.
 
@@ -137,19 +137,21 @@ vs NAT Gateway, Availability Zone redundancy, and decided between Terraform modu
 Two separate but related concerns: what traffic can reach what,
 and what AWS services are permitted to do what.
 
-To do:
-- Write a security group for the ALB accepting inbound 80 and 443
+What was done:
+- Wrote a security group for the ALB accepting inbound 80 and 443
   from the open internet
-- Write a security group for ECS tasks accepting traffic only from
+- Wrote a security group for ECS tasks accepting traffic only from
   the ALB security group, never directly from the internet
-- Write an ECS task execution role scoped to only what ECS actually needs:
+- Wrote an ECS task execution role scoped to only what ECS actually needs:
   pulling from ECR and writing logs to CloudWatch
-- Understand the difference between IAM roles and IAM users and why
-  services use roles rather than users
-
-Key:
+- Understood the difference between IAM roles and IAM users, and between 
+  when a project requires exection roles and task roles. In this case it-tools does 
+  not require any task roles as the JS application works entirely within the users browser and 
+  no AWS API calls happen from within the running app itself. 
+ 
+Key concepts covered:
 Stateful firewall rules, the ALB-only access pattern, IAM roles vs users,
-least privilege scoping, and the task execution role specifically.
+least privilege scoping, and execution role vs task role specifically.
 
 ---
 
