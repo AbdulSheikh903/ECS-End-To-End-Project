@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  body { font-family: -apple-system, sans-serif; background: #0d1117; color: #e6edf3; padding: 40px; }
+  .canvas { position: relative; max-width: 900px; margin: 0 auto; }
+  .box {
+    position: absolute; border: 2px solid #58a6ff; border-radius: 8px;
+    padding: 10px; font-size: 13px; cursor: pointer; background: #161b22;
+    transition: all 0.2s;
+  }
+  .box:hover { background: #1f2937; border-color: #79c0ff; transform: scale(1.03); z-index: 10; }
+  .planned { border-style: dashed; border-color: #6e7681; opacity: 0.6; }
+  .planned:hover { border-color: #8b949e; opacity: 1; }
+  .label { font-weight: 600; margin-bottom: 4px; }
+  .sub { font-size: 11px; color: #8b949e; }
+  .tooltip {
+    display: none; position: absolute; background: #1f2937; border: 1px solid #58a6ff;
+    border-radius: 6px; padding: 12px; font-size: 12px; width: 260px; z-index: 20;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .box:hover .tooltip { display: block; }
+  .vpc { top: 40px; left: 20px; width: 820px; height: 420px; border-color: #3fb950; }
+  .vpc-label { position: absolute; top: 45px; left: 30px; font-size: 12px; color: #3fb950; font-weight: 600; }
+  .igw { top: 20px; left: 380px; width: 140px; }
+  .public { top: 100px; left: 60px; width: 340px; height: 100px; border-color: #d29922; }
+  .private { top: 100px; left: 440px; width: 340px; height: 100px; border-color: #d29922; }
+  .alb { top: 230px; left: 60px; width: 160px; }
+  .alb-sg { top: 230px; left: 240px; width: 140px; }
+  .ecs { top: 230px; left: 440px; width: 160px; }
+  .ecs-sg { top: 230px; left: 620px; width: 140px; }
+  .ecr { top: 330px; left: 60px; width: 160px; }
+  .exec-role { top: 330px; left: 250px; width: 180px; }
+  .task-role { top: 330px; left: 450px; width: 200px; }
+  .legend { max-width: 900px; margin: 20px auto 0; font-size: 12px; color: #8b949e; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+</style>
+</head>
+<body>
+<h2 style="text-align:center; font-weight: 600;">IT-Tools ECS Fargate — Live Architecture</h2>
+<p style="text-align:center; color:#8b949e; font-size:13px;">Solid = built &nbsp;·&nbsp; Dashed = planned &nbsp;·&nbsp; Hover any box for the "why"</p>
+
+<div class="canvas">
+  <div class="box vpc"></div>
+  <div class="vpc-label">VPC — 10.0.0.0/16</div>
+
+  <div class="box igw">
+    Internet Gateway
+    <div class="tooltip">Attached to the VPC to allow public subnet traffic to/from the internet. Required before the ALB can be reached publicly.</div>
+  </div>
+
+  <div class="box public">
+    <div class="label">Public Subnets</div>
+    <div class="sub">ALB lives here</div>
+    <div class="tooltip">Routes to the Internet Gateway. Only the ALB sits here — ECS tasks never get public IPs, keeping the actual app off the internet directly.</div>
+  </div>
+
+  <div class="box private">
+    <div class="label">Private Subnets</div>
+    <div class="sub">ECS tasks live here</div>
+    <div class="tooltip">No direct route to the internet. ECS tasks run here with assign_public_ip = false — outbound traffic (e.g. pulling from ECR) goes via NAT, not a public IP.</div>
+  </div>
+
+  <div class="box alb">
+    <div class="label">ALB</div>
+    <div class="tooltip">Internet-facing, sits in public subnets. Terminates TLS in Stage 8. Only entry point into the system.</div>
+  </div>
+
+  <div class="box alb-sg">
+    <div class="label">ALB SG</div>
+    <div class="sub">80,443 ← 0.0.0.0/0</div>
+    <div class="tooltip">Only SG in this project allowed to accept traffic from the open internet, because it's the public-facing edge. Everything downstream only trusts other SGs, never CIDR ranges.</div>
+  </div>
+
+  <div class="box ecs">
+    <div class="label">ECS Fargate</div>
+    <div class="sub">Stage 6</div>
+    <div class="tooltip">Serverless containers — no EC2 instances to patch. cpu 256 / memory 512, since a static nginx SPA needs very little.</div>
+  </div>
+
+  <div class="box ecs-sg">
+    <div class="label">ECS SG</div>
+    <div class="sub">80 ← ALB SG only</div>
+    <div class="tooltip">Deliberately references the ALB security group as its source, not an IP range or CIDR. Means ECS tasks can NEVER be reached directly from the internet, even if someone got the task's IP.</div>
+  </div>
+
+  <div class="box ecr">
+    <div class="label">ECR</div>
+    <div class="tooltip">Private image registry, immutable tags — once pushed, an image:tag can't be overwritten, which makes rollback-by-tag reliable and prevents silent image swaps.</div>
+  </div>
+
+  <div class="box exec-role">
+    <div class="label">Execution Role</div>
+    <div class="sub">IN PROGRESS</div>
+    <div class="tooltip">Used by the ECS agent (not the app) to pull from ECR and write CloudWatch logs. Required just to START the task — separate from what the app itself is allowed to do.</div>
+  </div>
+
+  <div class="box task-role planned">
+    <div class="label">Task Role</div>
+    <div class="sub">deliberately omitted</div>
+    <div class="tooltip">IT-Tools is a static SPA that calls no AWS APIs from inside the container, so no task role is attached. This is a conscious decision, not an oversight — worth explaining in interviews.</div>
+  </div>
+</div>
+
+<div class="legend">
+  <span class="dot" style="background:#58a6ff;"></span>Built &nbsp;&nbsp;
+  <span class="dot" style="background:#6e7681;"></span>Planned / not yet built
+</div>
+</body>
+</html>

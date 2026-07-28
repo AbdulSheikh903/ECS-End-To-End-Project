@@ -200,17 +200,29 @@ blocks can and cannot reference variables.
 ### Stage 6 - ECS Fargate
 This is where the container actually runs on AWS. Fargate means no EC2
 instances to manage, patch, or think about. AWS handles the underlying
-compute and I just define what the container needs.
+compute and I just defined what the container needs.
 
-To do:
-- Write Terraform for an ECS Cluster, Task Definition, and Service
-- Task Definition specifies the image URI from ECR, CPU and memory
-  allocation, port mappings, environment variables, and log configuration
-- Deploy tasks into private subnets with no public IP addresses assigned
-- Verify tasks are running and healthy in the console
+What was done:
+- Wrote Terraform for an ECS Cluster, Task Definition, and Service
+- Task Definition specified the image URI from ECR, CPU and memory
+  allocation, port mappings, and log configuration
+- Service set up with deployment circuit breaker, rollback enabled, and 
+  health check grace period. This is to automatically rollback the entire service 
+  to the last known working revision in case of successive task failures with a new 
+  deployment.
+- Deployed tasks into private subnets with no public IP addresses assigned
+- Verified tasks are running and healthy in the console for future reference
 - Read logs from CloudWatch to confirm nginx is serving correctly
 
-Key:
+
+Issues hit:
+Hit a partial apply failure: aws_ecs_service required an explicit
+cluster argument, without it ECS defaulted to looking for a cluster
+named "default" rather than the one actually created. terraform
+validate didn't catch this since omitting cluster is syntactically
+valid, just semantically wrong.
+
+Key concepts covered:
 ECS hierarchy (Cluster, Service, Task Definition, Container), Fargate vs EC2
 launch type, CPU and memory units in ECS, private subnet task deployment,
 and diagnosing failures through CloudWatch logs.
