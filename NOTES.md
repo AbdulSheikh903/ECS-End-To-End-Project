@@ -255,21 +255,58 @@ separation of concerns.
 
 ---
 
-### Stage 8 - HTTPS and Custom Domain
+### Stage 8 - HTTPS and Custom Domain (IN PROGRESS)
 No production service runs on plain HTTP. This stage adds a real domain
 and a valid certificate.
 
-To do:
-- Register a domain through Cloudflare Registrar
-- Write Terraform for an ACM certificate and DNS validation records
-- Add an HTTPS listener on port 443 using the issued certificate
-- Add an HTTP to HTTPS redirect on port 80
-- Add a Cloudflare CNAME pointing the domain at the ALB DNS name
-- Confirm the certificate shows as Issued and the domain loads over HTTPS
+What was done:
+- Purchased deployedby-sheikh.uk through Cloudflare Registrar, confirmed
+  as registrar and DNS provider for the domain
+- Wrote Terraform for an ACM certificate covering both the root domain
+  and www subdomain via subject_alternative_names, using DNS validation
+- Requested and read the domain_validation_options output to get the
+  actual CNAME records AWS needed published
+- Manually added both validation CNAME records into Cloudflare DNS, with
+  proxy status set to DNS only, so AWS could resolve them directly
+- Added lifecycle prevent_destroy to the certificate resource, since it's
+  free to leave running and validation is genuinely slow to redo, unlike
+  the NAT Gateway and ALB which get destroyed every session
 
-Key:
-ACM certificate provisioning, DNS validation, HTTPS listeners,
-HTTP redirect patterns, and Cloudflare as the DNS layer.
+Issues hit:
+- Root domain validated within minutes, but the www record sat in
+  Pending Validation for over an hour. Root cause was the CNAME record
+  name entered in Cloudflare was missing the trailing dot present in
+  Terraform's actual output, causing it to not match what AWS was
+  checking for. Fixed by deleting and recreating the record with the
+  exact value from terraform output, including the trailing dot.
+- After adding prevent_destroy to protect the certificate, a full
+  terraform destroy correctly refused and errored out, exactly as
+  intended. Used terraform destroy -target on the VPC and ALB instead
+  to selectively tear down everything else. This left several resources
+  orphaned in state (ECS cluster, task definition, IAM role, log group,
+  Elastic IP), since none of them directly reference the VPC or ALB in
+  their own configuration, so -target didn't cascade to them. Cleaned
+  these up with a second, more deliberate -target pass afterward.
+
+Key concepts covered:
+ACM certificates and DNS validation, subject_alternative_names for
+multi-domain certificates, why Terraform reconciles full configuration
+on every apply rather than just recently changed files, lifecycle
+prevent_destroy as a genuine safety mechanism (not just theory this
+time), and the real limitations of terraform destroy -target when
+resources don't have direct dependency references to the targeted
+resource.
+
+Still to do:
+- Move ACM certificate and validation into their own working directory
+  (dns/), separate state/backend from infra/, so it's never at risk of
+  being caught in a future destroy at all, rather than relying on
+  prevent_destroy alone
+- Wire the certificate into an HTTPS listener on the ALB (once ALB
+  exists again)
+- Change the port 80 listener to redirect to HTTPS instead of forwarding
+- Add the actual Cloudflare CNAME record pointing the domain at the ALB
+  DNS name
 
 ---
 
