@@ -28,6 +28,7 @@ resource "aws_ecs_task_definition" "it-tools-fargate-task-definition" {
   memory                   = "512"
   execution_role_arn       = aws_iam_role.it-tools-execution-role.arn
 
+
   container_definitions = jsonencode([
     {
       name      = "it-tools-container"
@@ -65,12 +66,13 @@ resource "aws_ecs_task_definition" "it-tools-fargate-task-definition" {
 # ECS Service
 # ================================================================================
 resource "aws_ecs_service" "it-tools-fargate-service" {
-  name            = "it-tools-fargate-service"
-  cluster         = aws_ecs_cluster.it-tools-fargate-cluster.id
-  desired_count   = 1
-  launch_type     = "FARGATE"
-  task_definition = aws_ecs_task_definition.it-tools-fargate-task-definition.arn
+  name                              = "it-tools-fargate-service"
+  cluster                           = aws_ecs_cluster.it-tools-fargate-cluster.id
+  desired_count                     = 1
+  launch_type                       = "FARGATE"
+  task_definition                   = aws_ecs_task_definition.it-tools-fargate-task-definition.arn
   health_check_grace_period_seconds = 60
+  depends_on                        = [aws_lb_listener.it-tools-alb-listener]
 
   network_configuration {
     assign_public_ip = false
@@ -83,6 +85,11 @@ resource "aws_ecs_service" "it-tools-fargate-service" {
     rollback = true
   }
 
+  load_balancer {
+    target_group_arn = aws_lb_target_group.it-tools-alb-target-group.arn
+    container_name   = "it-tools-container"
+    container_port   = 80
+  }
   tags = {
     Name        = "it-tools-fargate-service"
     Project     = var.project_name

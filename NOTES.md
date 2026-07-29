@@ -233,14 +233,22 @@ and diagnosing failures through CloudWatch logs.
 The ALB is the only thing publicly reachable in this architecture.
 Everything else sits behind it in private subnets.
 
-To do:
-- Write Terraform for an internet-facing ALB in the public subnets
+What was done:
+- Wrote Terraform for an internet-facing ALB in the public subnets
 - Set up a target group pointing at the ECS service with a health check
-- Add a listener on port 80 forwarding traffic to the target group
-- Verify targets are healthy in the console
-- Hit the ALB DNS name in a browser and confirm IT-Tools loads
+- Added a listener on port 80 forwarding traffic to the target group
+- Verified targets are healthy in the console
+- Hit the ALB DNS name in a browser and confirmed the container [IT-Tools] loads
+  and is served for the first time this project.
 
-Key:
+Issues hit:
+- IT-Tools did not load initially as browser automatically upgraded URL to 
+  HTTPS, whereas the app is only served on HTTP.
+- During [terraform destroy], it took seven minutes to destroy the internet 
+  gateway and ECS Service. This mya be due to having the active tab open on the 
+  ALB's DNS Name, thus holding the open connection.
+
+Key concepts covered:
 ALB architecture, listeners, target groups, health checks, and the reasoning
 behind why public-facing load balancers and private compute is the correct
 separation of concerns.

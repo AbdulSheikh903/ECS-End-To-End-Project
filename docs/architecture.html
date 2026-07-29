@@ -20,8 +20,16 @@
     box-shadow: 0 8px 24px rgba(0,0,0,0.4);
   }
   .box:hover .tooltip { display: block; }
-  .vpc { top: 40px; left: 20px; width: 820px; height: 420px; border-color: #3fb950; }
+
+  /* VPC is a visual wrapper only — not interactive, so it must never
+     capture the mouse or steal hover/z-index from what's inside it. */
+  .vpc {
+    position: absolute; top: 40px; left: 20px; width: 820px; height: 420px;
+    border: 2px solid #3fb950; border-radius: 8px;
+    pointer-events: none;
+  }
   .vpc-label { position: absolute; top: 45px; left: 30px; font-size: 12px; color: #3fb950; font-weight: 600; }
+
   .igw { top: 20px; left: 380px; width: 140px; }
   .public { top: 100px; left: 60px; width: 340px; height: 100px; border-color: #d29922; }
   .private { top: 100px; left: 440px; width: 340px; height: 100px; border-color: #d29922; }
@@ -41,7 +49,7 @@
 <p style="text-align:center; color:#8b949e; font-size:13px;">Solid = built &nbsp;·&nbsp; Dashed = planned &nbsp;·&nbsp; Hover any box for the "why"</p>
 
 <div class="canvas">
-  <div class="box vpc"></div>
+  <div class="vpc"></div>
   <div class="vpc-label">VPC — 10.0.0.0/16</div>
 
   <div class="box igw">

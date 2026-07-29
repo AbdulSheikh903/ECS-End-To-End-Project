@@ -10,11 +10,10 @@ networking, security, IAM, CI/CD, and observability.
 
 This is an active learning project, not a finished showcase. Progress so far:
 
-- [x] Stage 0 — AWS account setup, IAM, CLI, repo structure
-- [x] Stage 1 — Dockerized IT-Tools locally
-- [x] Stage 2 — Pushed image to ECR
-- [x] Stage 3 — Terraform: VPC, subnets, routing
-- [x] Stage 4 — (in progress / adjust to your actual stage numbering)
+- [x] Stage 1 — AWS account setup, IAM, CLI, repo structure
+- [x] Stage 2 — Dockerized IT-Tools locally
+- [x] Stage 3 — Pushed image to ECR
+- [x] Stage 4 — Terraform: VPC, subnets, routing
 - [x] Stage 5 — Security Groups + IAM (in progress)
 - [x] Stage 6 — ECS Fargate + ECR in Terraform
 - [ ] Stage 7 — Application Load Balancer
@@ -24,8 +23,9 @@ This is an active learning project, not a finished showcase. Progress so far:
 - [ ] Stage 11 — Docs, teardown, self-grade
 
 ## Why this project
-I built this in my own time to deepen my knowledge of the AWS/DevOps stack, designing and deploying a secure, containerised application on ECS Fargate, publicly accessible, end to end.
+This project showcases the end-to-end deployment of IT-Tools on AWS ECS Fargate using modern DevOps practices and tooling. It was built as a personal challenge to further strengthen my cloud and infrastructure engineering skills by implementing every layer of the deployment from scratch, rather than relying on managed abstractions or pre-built templates.
 
+The objective is to deepen my understanding of production-style deployments while reinforcing best practices across infrastructure as code, containerisation, networking, security, CI/CD, and observability. Each stage is intentionally completed step by step to gain a deeper appreciation of how these technologies integrate to deliver secure, scalable, and maintainable cloud infrastructure.
 
 ## Tech Stack
 
