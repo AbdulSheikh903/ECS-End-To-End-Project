@@ -6,10 +6,10 @@ resource "aws_acm_certificate" "it-tools-acm-certificate" {
   validation_method         = "DNS"
   subject_alternative_names = ["www.deployedby-sheikh.uk"]
 
-lifecycle {
-  create_before_destroy = true
-  prevent_destroy        = true
-}
+  lifecycle {
+    create_before_destroy = true
+    prevent_destroy       = true
+  }
 
   tags = {
     Name        = "it-tools-acm-certificate"
