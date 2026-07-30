@@ -1,6 +1,6 @@
 # ================================================================================
 # Outputs
 # ================================================================================
-output "acm_validation_arn" {
+output "certificate_arn" {
   value = aws_acm_certificate.it-tools-acm-certificate.arn
 }

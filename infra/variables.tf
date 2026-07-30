@@ -25,3 +25,13 @@ variable "zone_b" {
   type    = string
   default = "eu-west-2b"
 }
+
+variable "cloudflare_api_token" {
+  type      = string
+  sensitive = true
+}
+
+variable "cloudflare_zone_id" {
+  type    = string
+  default = "33a6293ed7366a1431cc54d8117c3167"
+}

@@ -72,7 +72,7 @@ resource "aws_ecs_service" "it-tools-fargate-service" {
   launch_type                       = "FARGATE"
   task_definition                   = aws_ecs_task_definition.it-tools-fargate-task-definition.arn
   health_check_grace_period_seconds = 60
-  depends_on                        = [aws_lb_listener.it-tools-alb-listener]
+  depends_on                        = [aws_lb_listener.it-tools-alb-https-listener]
 
   network_configuration {
     assign_public_ip = false

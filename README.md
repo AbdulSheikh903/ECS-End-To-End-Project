@@ -49,10 +49,14 @@ The objective is to deepen my understanding of production-style deployments whil
     └── NOTES.md          # Working log, issues hit, decisions made, in first person
  
 ## Key decisions (so far)
- 
-- File-split Terraform structure instead of modules —> see `NOTES.md` for reasoning
-- S3 native state locking instead of DynamoDB
-- Security groups reference other security groups, never raw CIDR ranges, for anything internal
-More detail and the full list of trade-offs will land here as stages complete —> see `NOTES.md`
-for the running log in the meantime.
+
+- File-split Terraform structure instead of modules, see NOTES.md for the rationale behind this approach.
+- S3 native state locking instead of DynamoDB.
+- Security groups reference other security groups rather than raw CIDR ranges for all internal traffic.
+- ACM certificate managed in the /dns stack so it remains persistent and isn't destroyed and recreated between Terraform sessions. This allows downstream stacks to consume it via data.terraform_remote_state.dns.outputs.certificate_arn.
+- TLS termination at the Application Load Balancer (ALB) rather than at Cloudflare. Cloudflare DNS records are configured as DNS-only (not proxied), allowing the ALB listener to terminate HTTPS using the ACM certificate. I want this project to intentionally demonstrate AWS-native TLS termination and ALB listener configuration.
+
+More detail and the full list of architectural trade-offs will be added here as each stage is completed. In the meantime, see NOTES.md for the running design log.
+
+
 
