@@ -309,20 +309,52 @@ via TF_VAR environment variables instead of hardcoding them.
 
 ---
 
-### Stage 9 - CloudWatch Logs
-Observability is not optional in a production setup. This stage makes sure
-there is somewhere to look when something goes wrong.
+### Stage 9 - CloudWatch Monitoring and Alarms
+Most of the logging and metrics foundation was already built in Stage 6
+(log group, Container Insights). This stage adds actual alerting on top
+of it, so problems surface automatically instead of requiring someone to
+notice.
 
-To do:
-- Write Terraform for a CloudWatch log group
-- Confirm the task definition ships container logs to it
-- Pull logs from a running task and read them
-- Know what a healthy nginx startup looks like vs a container that
-  is crashing and restarting
+What was done:
+- Added an SNS topic with an email subscription for alarm notifications
+- Added a CloudWatch alarm on ALB target group UnHealthyHostCount,
+  firing if any host is unhealthy for 2 consecutive 1-minute checks
+- Added a CloudWatch alarm on ALB HTTPCode_Target_5XX_Count, firing if
+  more than 5 server errors occur within a 2-minute window
+- Confirmed the SNS email subscription (one-time click required before
+  any alarm can actually deliver a notification)
+- Deliberately triggered the unhealthy host alarm to prove the full
+  chain works end to end: forced the target group health check to fail,
+  watched the target flip unhealthy, watched the alarm move from OK to
+  ALARM, and received the actual SNS email. Screenshotted all three.
+  Reverted afterward and confirmed both the target and alarm returned
+  to a healthy state.
 
-Key:
-CloudWatch log groups and streams, reading container output,
-and diagnosing ECS task health check failures through logs.
+Issues hit:
+- First attempt to force a failure changed the health check path to a
+  nonexistent one, expecting a 404. This didn't work because nginx's
+  SPA fallback (try_files -> index.html) serves index.html with a 200
+  for any unmatched path, so the "broken" path was actually served
+  successfully and the health check kept passing. Confirmed with a
+  direct curl showing HTTP/2 200 on the bogus path.
+- Fixed by keeping the real path (/) and instead adding a matcher
+  expecting a specific success code the endpoint doesn't return.
+  First tried matcher = "500", which AWS rejected outright, health
+  check matchers must be in the 200-499 range, since a matcher
+  describes what counts as healthy and AWS won't allow a server error
+  code to be treated as a success condition. Used matcher = "404"
+  instead, guaranteed to mismatch since / always returns 200.
+- The 5xx alarm sat in "Insufficient data" throughout, which is
+  expected and correct, the site never actually returned a 5xx, so
+  the alarm has no data to evaluate, not a fault.
+
+Key concepts covered:
+CloudWatch alarms (namespace, metric name, statistic, comparison
+operator, threshold, period, evaluation periods), SNS topics and
+subscriptions, the email confirmation requirement for SNS, ALB health
+check matchers and why they're restricted to the 2xx-4xx range, and
+how the nginx SPA fallback affects failure-testing strategies since it
+converts what would normally be a 404 into a 200.
 
 ---
 

@@ -26,6 +26,11 @@ variable "zone_b" {
   default = "eu-west-2b"
 }
 
+variable "email" {
+  type    = string
+  sensitive = true
+}
+
 variable "cloudflare_api_token" {
   type      = string
   sensitive = true
