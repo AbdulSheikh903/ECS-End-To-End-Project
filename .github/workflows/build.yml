@@ -1,0 +1,58 @@
+name: Build and Push Image
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "Dockerfile"
+      - "nginx.conf"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+  
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::575005867364:role/it-tools-github-actions-role
+          aws-region: eu-west-2
+
+      - name: Login to Amazon ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and tag Image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          ECR_REPOSITORY: it-tools
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+
+      - name: Grype scan
+        uses: anchore/scan-action@v4
+        with: 
+          image: ${{ steps.ecr-login.outputs.registry }}/it-tools:${{ github.sha }}
+          fail-build: true
+          severity-cutoff: high
+
+      - name: Push Image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          ECR_REPOSITORY: it-tools
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
