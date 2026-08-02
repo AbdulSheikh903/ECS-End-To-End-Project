@@ -56,3 +56,19 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
         run: |
            docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+  deploy:
+    needs: build
+    uses: ./.github/workflows/deploy.yml
+    with:
+      image-tag: ${{ github.sha }}
+      ecr-registry: 575005867364.dkr.ecr.eu-west-2.amazonaws.com
+      ecr-repository: it-tools
+      task-family: it-tools
+      container-name: it-tools-container
+      ecs-service: it-tools-fargate-service
+      ecs-cluster: it-tools-fargate-cluster
+    
+    permissions:
+      id-token: write
+      contents: read
