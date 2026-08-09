@@ -27,7 +27,7 @@ variable "zone_b" {
 }
 
 variable "email" {
-  type    = string
+  type      = string
   sensitive = true
 }
 

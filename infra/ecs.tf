@@ -35,6 +35,13 @@ resource "aws_ecs_task_definition" "it-tools-fargate-task-definition" {
       image     = "575005867364.dkr.ecr.eu-west-2.amazonaws.com/it-tools:latest"
       essential = true
 
+      # Bootstrap value for the image only. Real deployments always come from the CI/CD
+      # pipeline, which tags images with the actual commit SHA and updates
+      # this field directly in AWS. lifecycle.ignore_changes below stops
+      # Terraform from ever reverting that. This :latest tag only exists
+      # briefly, right after infra/ is first applied, before the pipeline's
+      # next run supersedes it.
+
       portMappings = [
         {
           containerPort = 80
@@ -90,6 +97,11 @@ resource "aws_ecs_service" "it-tools-fargate-service" {
     container_name   = "it-tools-container"
     container_port   = 80
   }
+
+  lifecycle {
+    ignore_changes = [task_definition, desired_count]
+  }
+
   tags = {
     Name        = "it-tools-fargate-service"
     Project     = var.project_name
