@@ -1,0 +1,8 @@
+ignore:
+  - vulnerability: CVE-2023-52356
+    reason: >
+      High severity, no fix available upstream in Alpine as of this writing
+      (FIXED-IN column empty in grype scan output). Affects libtiff, the
+      image-processing library pulled in transitively as part of the Alpine
+      base image, not something IT-Tools' own code, a static nginx site
+      serving pre-built HTML/CSS/JS, ever invokes. 
