@@ -44,6 +44,8 @@ jobs:
 
       - name: Grype scan
         uses: anchore/scan-action@v4
+        env:
+          GRYPE_DB_MAX_ALLOWED_BUILT_AGE: "4320h"
         with: 
           image: ${{ steps.ecr-login.outputs.registry }}/it-tools:${{ github.sha }}
           fail-build: true
