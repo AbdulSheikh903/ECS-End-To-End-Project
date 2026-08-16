@@ -1,0 +1,38 @@
+name: PR scan on pull requests 
+on: 
+  pull_request: 
+    branches: 
+    - main
+    paths:
+      - "app/**"
+      - "Dockerfile"
+      - "nginx.conf"   
+  
+permissions:
+  contents: read
+
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+
+    - name: Build and tag image
+      env:
+        IMAGE_TAG: ${{ github.sha }}
+      run: |
+       docker build -t pr-scan:$IMAGE_TAG .
+
+    - name: Grype scan
+      uses: anchore/scan-action@v4
+      env:
+        GRYPE_DB_MAX_ALLOWED_BUILT_AGE: "4320h"
+      with:
+        image: pr-scan:${{ github.sha }}
+        fail-build: true
+        severity-cutoff: high
+        output-format: table
+       
