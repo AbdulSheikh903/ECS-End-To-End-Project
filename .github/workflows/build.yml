@@ -75,3 +75,23 @@ jobs:
     permissions:
       id-token: write
       contents: read
+
+
+
+  health-check:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify task is healthy post-deployment
+        run: |
+         for i in {1..5}; do
+           STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://deployedby-sheikh.uk)
+           if [ "$STATUS" -eq 200 ]; then
+            echo "Site is healthy :) HTTP $STATUS"
+            exit 0
+           fi
+           echo "Attempt $i: got HTTP $STATUS, retrying in 10s..."
+           sleep 10
+         done
+         echo "Site did not return 200 after 5 attempts"
+         exit 1
