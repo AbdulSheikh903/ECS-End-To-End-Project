@@ -1,62 +1,154 @@
 # IT-Tools on AWS ECS Fargate
+An end-to-end deployment of [IT-Tools](https://github.com/CorentinTh/it-tools) onto AWS ECS Fargate,
+built from scratch to understand every layer of a production-style container deployment:
+networking, security, IAM, TLS, observability, and CI/CD.
 
-An end-to-end deployment of [IT-Tools](https://github.com/CorentinTh/it-tools) onto AWS ECS Fargate, 
-built from scratch to understand every layer of a production-style container deployment, 
-networking, security, IAM, CI/CD, and observability.
-
-**Live architecture diagram (hover for reasoning):** (https://AbdulSheikh903.github.io/ECS-End-To-End-Project/architecture.html)
-
-## Status: Work in Progress (Stage 5 of 11)
-
-This is an active learning project, not a finished showcase. Progress so far:
-
-- [x] Stage 1 — AWS account setup, IAM, CLI, repo structure
-- [x] Stage 2 — Dockerized IT-Tools locally
-- [x] Stage 3 — Pushed image to ECR
-- [x] Stage 4 — Terraform: VPC, subnets, routing
-- [x] Stage 5 — Security Groups + IAM (in progress)
-- [x] Stage 6 — ECS Fargate + ECR in Terraform
-- [ ] Stage 7 — Application Load Balancer
-- [ ] Stage 8 — HTTPS + custom domain
-- [ ] Stage 9 — CloudWatch observability
-- [ ] Stage 10 — CI/CD (GitHub Actions, OIDC, security scanning)
-- [ ] Stage 11 — Docs, teardown, self-grade
+**Live app:** https://deployedby-sheikh.uk
+**Architecture diagram:** docs/images/architecture.png
 
 ## Why this project
-This project showcases the end-to-end deployment of IT-Tools on AWS ECS Fargate using modern DevOps practices and tooling. It was built as a personal challenge to further strengthen my cloud and infrastructure engineering skills by implementing every layer of the deployment from scratch, rather than relying on managed abstractions or pre-built templates.
+This project demonstrates an end-to-end deployment of a real application on AWS ECS Fargate,
+built layer by layer rather than relying on managed abstractions or pre-built templates. The
+goal was to deepen practical understanding of production-style infrastructure: infrastructure
+as code, containerisation, networking, security, CI/CD, and observability, and to be able to
+explain why each decision was made.
 
-The objective is to deepen my understanding of production-style deployments while reinforcing best practices across infrastructure as code, containerisation, networking, security, CI/CD, and observability. Each stage is intentionally completed step by step to gain a deeper appreciation of how these technologies integrate to deliver secure, scalable, and maintainable cloud infrastructure.
+Each stage was built deliberately, with the reasoning behind every choice documented as it
+happened in `NOTES.md`, including the mistakes and how I went around diagnosing and fixing them.
 
-## Tech Stack
+## Request flow
+```
+User -> Route 53/Cloudflare DNS -> ALB (public subnet, HTTPS:443)
+     -> ALB terminates TLS using ACM certificate
+     -> forwards plain HTTP:80 internally to ECS task (private subnet)
+     -> nginx serves the pre-built Vue SPA
+     -> HTTP:80 requests to the ALB receive a 301 redirect to HTTPS
+```
 
+The ECS task has no public IP and is unreachable directly from the internet. It only accepts
+traffic from the ALB's security group specifically, not from any CIDR range. The NAT Gateway
+in the public subnet is unrelated to inbound traffic and it exists purely so the private-subnet
+task can pull its image from ECR and reach AWS APIs outbound.
+
+## Tech stack
 | Layer | Choice |
 |---|---|
-| App | IT-Tools (static SPA, served via nginx) |
-| Container | Docker |
-| Registry | AWS ECR |
+| App | IT-Tools (static Vue SPA, client-side rendered, served via nginx) |
+| Container | Docker (multi-stage build) |
+| Registry | AWS ECR (immutable tags, image scanning) |
 | Compute | AWS ECS Fargate |
-| IaC | Terraform |
-| CI/CD | GitHub Actions |
+| Load balancing / TLS | AWS ALB, ACM (TLS 1.3 policy) |
+| DNS | Cloudflare (registrar + DNS, via Terraform provider) |
+| IaC | Terraform (multi-working-directory: `infra/`, `dns/`, `cicd/`, `bootstrap/`) |
+| Observability | CloudWatch (Container Insights, alarms), SNS |
+| CI/CD | GitHub Actions, OIDC (no stored AWS keys), Grype container scanning |
+
+## Infrastructure breakdown
+| Directory | Contains | Lifecycle |
+|---|---|---|
+| `bootstrap/` | S3 state bucket, native locking | Permanent and applied once |
+| `dns/` | ACM certificate, DNS validation | This is permanent and survives the `infra/` destroy cycles |
+| `cicd/` | GitHub OIDC provider, IAM role/policy | Permanent and applied once |
+| `infra/` | VPC, security groups, IAM execution role, ECS, ALB, CloudWatch, Cloudflare records | Ephemeral and destroyed at the end of every working session, reapplied at the start of the next |
+
+Splitting these by lifecycle rather than keeping everything in one directory was to gain best practise 
+muscle memory. `infra/` is torn down and rebuilt constantly to avoid paying for idle NAT Gateway/ALB time, 
+but the ACM certificate takes real time to (re)validate via DNS, and the CI/CD trust relationship
+needs to exist continuously for pipelines to authenticate. Neither belongs in the directory that
+gets destroyed every session.
+
+## Key decisions and trade-offs
+- **File-split Terraform, not modules.** Modules do add value through reusable interfaces but this
+  is a single-service, single-environment project with nothing to reuse a module for. I would
+  modularise the moment a second service or environment appeared.
+- **Security groups reference other security groups**, never raw CIDR ranges, for all internal
+  traffic (ALB -> ECS).
+- **No IAM task role.** IT-Tools is a static SPA making zero AWS API calls from inside the
+  container; only the execution role (image pull, log shipping) is needed. Deliberately
+  demonstrating the execution-role-vs-task-role distinction rather than adding an unused role.
+- **VPC right-sized to /22** (1,024 addresses) with /25 subnets, rather than defaulting to /16,
+  after doing the actual CIDR math to confirm four subnets fit with good headroom to spare.
+- **ACM certificate isolated in its own `dns/` state**, migrated there with `terraform import`
+  and `state rm` rather than destroy/recreate, specifically to avoid re-running the (slow) DNS
+  validation process every session.
+- **Deployment circuit breaker with rollback** on the ECS service, rather than blue/green or
+  canary.
+- **TLS terminates at the ALB, not Cloudflare.** Cloudflare DNS records are deliberately
+  DNS-only (not proxied), and so the ALB listener genuinely does the TLS termination using the ACM
+  certificate.
+- **OIDC over long-lived AWS keys for CI/CD.** GitHub Actions authenticates via a IAM
+  role scoped to this repo's `main` branch specifically (via the token's `sub` claim,
+  `repo:AbdulSheikh903/ECS-End-To-End-Project:ref:refs/heads/main`), issuing credentials that
+  expire in about an hour. And so no AWS key exists in GitHub Secrets.
+- **Grype over Trivy** for container scanning as after researching given Trivy's GitHub Action was 
+    compromised in a earlier 2026 supply-chain attack.
+- **`lifecycle.ignore_changes` on the ECS service's task definition**, so Terraform stops
+  fighting the pipeline over which revision is live once CI/CD owns deployments.
+- **Repo made public** had to be done because GitHub doesn't enforce required status checks on
+  private repos below the Team/Enterprise tier. Was a documented workaround after
+  confirming no secrets exist anywhere in git history. Just being honest :)
+
+## CI/CD pipeline
+Three GitHub Actions workflows:
+
+- **`pr-scan.yml`** - which runs on every pull request. Builds the image and scans it with Grype.
+  Made so it has zero AWS permissions, since a PR could come from anywhere and shouldn't be
+  able to touch AWS regardless of its contents. Required by branch protection on `main`, with
+  admin bypass disabled. I tested live by opening a PR with a broken Dockerfile and
+  confirming the merge button was genuinely disabled.
+- **`build.yml`** - which runs on push to `main`. Checkout -> OIDC auth -> ECR login -> build -> Grype
+  scan (blocking on high/critical) -> push, tagged with the commit SHA, and so never `:latest` ->
+  triggers deploy.
+- **`deploy.yml`** - a reusable workflow (`workflow_call`), all values are passed as inputs rather
+  than hardcoded. Fetches the live task definition, swaps only the image, registers a new
+  revision, and deploys with `wait-for-service-stability`, so the pipeline can't report false
+  success on a deployment that's actually crash-looping.
+
+A fourth job in `build.yml`, the post-deploy health check, curls the live public domain after
+deploy (with retry/backoff) to confirm the whole chain, DNS, ALB, HTTPS, nginx, actually works
+from the outside, and it's not just that ECS's internal health check passed.
+
+## Challenges
+*(Pulled from `NOTES.md` - see that file for the full running log.)*
+
+- **Bootstrap bucket rename nearly destroyed the state bucket.** Renaming a Terraform local
+  resource name is indistinguishable from delete-and-recreate unless handled with a `moved`
+  block. Caught via `terraform plan` before applying.
+- **Non-octet-aligned CIDR math.** Subnetting a /22 doesn't split cleanly on whole-octet
+  boundaries the way /16 or /24 do, and so subnetting math was required instead of my earlier
+  pattern-matching approach.
+- **`nginx`'s SPA fallback defeated a path-based health check failure test.** `try_files ->
+  index.html` serves a 200 for any unmatched path, so a deliberately "broken" health check
+  path still returned success. Fixed by using a `matcher` mismatch instead.
+- **A missing `iam:PassRole` / stale pnpm version / stale Grype vulnerability database / a real
+  unfixed CVE in a transitive Alpine dependency** - each diagnosed and either fixed or
+  explicitly documented as an accepted, justified exception (see `.grype.yaml`) rather than
+  papered over by lowering the scan threshold globally.
+
+
+## Future improvements
+- Auto-scaling on request count per target (RPS) rather than CPU
+- Fargate Spot capacity provider mix for cost reduction
+- VPC endpoints to remove the NAT Gateway cost entirely
+- Multi-environment (dev/staging/prod) via directory-per-environment, deliberately out of scope
+  for this single-service project
+- FireLens sidecar for external log shipping
 
 ## Repo structure
- 
     .
-    ├── app/              # IT-Tools source
-    ├── infra/            # Terraform (VPC, security groups, IAM, ECS, ALB...)
-    ├── bootstrap/        # Terraform state backend (S3 + native locking)
+    ├── app/              # IT-Tools source (vendored)
+    ├── bootstrap/        # Terraform: S3 state backend, permanent
+    ├── dns/              # Terraform: ACM certificate + validation, permanent
+    ├── cicd/             # Terraform: GitHub OIDC provider + IAM role, permanent
+    ├── infra/            # Terraform: VPC, security, IAM, ECS, ALB, CloudWatch - ephemeral
+    ├── .github/workflows/# build.yml, deploy.yml, pr-scan.yml
     ├── Dockerfile
     ├── nginx.conf
-    └── NOTES.md          # Working log, issues hit, decisions made, in first person
- 
-## Key decisions (so far)
+    ├── .grype.yaml       # Documented, scoped CVE exceptions
+    └── NOTES.md          # Full working log, first person, as it happened
 
-- File-split Terraform structure instead of modules, see NOTES.md for the rationale behind this approach.
-- S3 native state locking instead of DynamoDB.
-- Security groups reference other security groups rather than raw CIDR ranges for all internal traffic.
-- ACM certificate managed in the /dns stack so it remains persistent and isn't destroyed and recreated between Terraform sessions. This allows downstream stacks to consume it via data.terraform_remote_state.dns.outputs.certificate_arn.
-- TLS termination at the Application Load Balancer (ALB) rather than at Cloudflare. Cloudflare DNS records are configured as DNS-only (not proxied), allowing the ALB listener to terminate HTTPS using the ACM certificate. I want this project to intentionally demonstrate AWS-native TLS termination and ALB listener configuration.
-
-More detail and the full list of architectural trade-offs will be added here as each stage is completed. In the meantime, see NOTES.md for the running design log.
-
-
-
+## Cost
+The only meaningfully cost-bearing resources are the NAT Gateway (~$0.045/hr) and the ALB
+(~$0.018/hr). `infra/` is destroyed at the end of every working session and reapplied at the
+start of the next, keeping cost effectively at zero between sessions. `bootstrap/`, `dns/`, and
+`cicd/` cost nothing meaningful to leave running permanently.
